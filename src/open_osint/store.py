@@ -2,8 +2,9 @@
 
 import json
 import os
+import re
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
 from .core import canonical_url, digest, utc_now, validate_claim, validate_id, validate_timestamp
@@ -136,6 +137,7 @@ class Workspace:
             if (
                 not isinstance(refs, list)
                 or not refs
+                or any(not isinstance(item, str) for item in refs)
                 or len(set(refs)) != len(refs)
                 or not set(refs) <= source_ids
             ):
@@ -145,6 +147,8 @@ class Workspace:
     def load(self, case_id: str) -> dict:
         case_dir = self._validated_case_dir(case_id)
         path = case_dir / "case.json"
+        if path.is_symlink():
+            raise IntegrityError("Case metadata must not be a symbolic link.")
         if not path.is_file():
             raise NotFoundError(f"Case not found: {case_id}")
         try:
@@ -315,19 +319,25 @@ class Workspace:
                 )
                 continue
             target = (case / relative).resolve()
-            if case not in target.parents or not target.is_file():
+            if case not in target.parents or target.is_symlink() or not target.is_file():
                 status = "missing_or_unsafe_path"
             elif target.stat().st_size > MAX_FILE_BYTES:
                 status = "oversized_evidence"
             else:
-                with target.open("rb") as handle:
-                    payload = handle.read(MAX_FILE_BYTES + 1)
-                if len(payload) > MAX_FILE_BYTES:
-                    status = "oversized_evidence"
+                try:
+                    with target.open("rb") as handle:
+                        payload = handle.read(MAX_FILE_BYTES + 1)
+                except OSError:
+                    status = "unreadable_evidence"
                 else:
-                    status = (
-                        "ok" if digest(payload) == source.get("content_sha256") else "hash_mismatch"
-                    )
+                    if len(payload) > MAX_FILE_BYTES:
+                        status = "oversized_evidence"
+                    else:
+                        status = (
+                            "ok"
+                            if digest(payload) == source.get("content_sha256")
+                            else "hash_mismatch"
+                        )
             results.append({"source_id": source["source_id"], "status": status})
         return results
 
