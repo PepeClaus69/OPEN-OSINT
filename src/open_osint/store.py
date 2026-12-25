@@ -97,7 +97,10 @@ class Workspace:
                 validate_timestamp(source["retrieved_at"])
             except ValidationError as exc:
                 raise IntegrityError("Source retrieval timestamp is invalid.") from exc
-            if source.get("type") not in {"url", "local_file"}:
+            if not isinstance(source.get("type"), str) or source["type"] not in {
+                "url",
+                "local_file",
+            }:
                 raise IntegrityError("Unsupported source type.")
             if source["type"] == "url":
                 if (
@@ -254,6 +257,7 @@ class Workspace:
             method, str
         ) or not method.strip():
             raise ValidationError("Publisher and retrieval method are required.")
+        retrieved_timestamp = validate_timestamp(retrieved_at)
         with source_path.open("rb") as handle:
             payload = handle.read(MAX_FILE_BYTES + 1)
         if len(payload) > MAX_FILE_BYTES:
@@ -275,7 +279,7 @@ class Workspace:
             "type": "local_file",
             "filename": filename,
             "publisher": publisher.strip(),
-            "retrieved_at": validate_timestamp(retrieved_at),
+            "retrieved_at": retrieved_timestamp,
             "published_at": None,
             "retrieval_method": method.strip(),
             "status": "captured",
