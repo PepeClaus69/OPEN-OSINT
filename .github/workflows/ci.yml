@@ -22,16 +22,35 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           cache: pip
-      - run: python -m pip install --upgrade pip
-      - run: python -m pip install -e ".[dev]"
-      - run: ruff check .
-      - run: ruff format --check .
-      - run: pytest
-      - run: python -m pip install build
-      - run: python -m build
-      - run: python -m pip install --force-reinstall dist/*.whl
+      - name: Install development dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check .
+      - name: Format check
+        run: ruff format --check .
+      - name: Test
+        run: python -m pytest
+      - name: Build distributions
+        run: python -m build
+      - name: Create clean wheel-test environment
+        run: python -m venv .venv-wheel
+      - name: Install wheel and exercise CLI (Linux/macOS)
         if: runner.os != 'Windows'
-      - run: python -m pip install --force-reinstall (Get-ChildItem dist/*.whl | Select-Object -First 1).FullName
+        shell: bash
+        run: |
+          .venv-wheel/bin/python -m pip install dist/*.whl
+          .venv-wheel/bin/open-osint --version
+          .venv-wheel/bin/open-osint --workspace .wheel-smoke new-case --id smoke --title "Wheel smoke"
+          .venv-wheel/bin/open-osint --workspace .wheel-smoke add-url smoke --url https://example.org --publisher Example --method manual
+          .venv-wheel/bin/open-osint --workspace .wheel-smoke verify smoke
+      - name: Install wheel and exercise CLI (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-      - run: open-osint --version
+        run: |
+          .venv-wheel\Scripts\python.exe -m pip install (Get-ChildItem dist/*.whl | Select-Object -First 1).FullName
+          .venv-wheel\Scripts\open-osint.exe --version
+          .venv-wheel\Scripts\open-osint.exe --workspace .wheel-smoke new-case --id smoke --title "Wheel smoke"
+          .venv-wheel\Scripts\open-osint.exe --workspace .wheel-smoke add-url smoke --url https://example.org --publisher Example --method manual
+          .venv-wheel\Scripts\open-osint.exe --workspace .wheel-smoke verify smoke
