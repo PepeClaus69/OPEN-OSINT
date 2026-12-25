@@ -38,6 +38,10 @@ open-osint --workspace ./research verify policy-review
 
 Replace SOURCE_ID with the ID printed by add-url. Use add-file to copy and hash an authorized local document.
 
+## Integrity and export handling
+
+Case metadata is validated when loaded, including record shapes, timestamps, unique IDs, source references, and evidence paths. Evidence intake is size-bounded and content-addressed. Verification reads only bounded local files and reports missing, unsafe, oversized, unreadable, or hash-mismatched evidence. JSON exports use atomic replacement and must be written outside the active workspace to avoid overwriting case data. Markdown report fields are escaped before rendering.
+
 ## Research discipline
 Separate direct statements from interpretation. Attribute claims, record uncertainty and contradictory evidence, and do not treat repeated derivative reporting as independent corroboration. Confidence is an analyst assessment, not a probability or truth score. A SHA-256 hash detects content changes; it does not prove authorship, authenticity, publication date, or truth. Exports are unsigned.
 
