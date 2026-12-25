@@ -11,6 +11,8 @@ from .core import canonical_url, digest, utc_now, validate_claim, validate_id, v
 from .errors import IntegrityError, NotFoundError, ValidationError
 
 MAX_FILE_BYTES = 25 * 1024 * 1024
+MAX_METADATA_BYTES = 10 * 1024 * 1024
+MAX_RECORDS = 10_000
 
 
 def _reject_duplicate_keys(pairs):
@@ -133,6 +135,7 @@ class Workspace:
                 if (
                     evidence_path.is_absolute()
                     or ".." in evidence_path.parts
+                    or chr(92) in source["evidence_path"]
                     or evidence_path.parts[:1] != ("evidence",)
                 ):
                     raise IntegrityError("Local evidence path is unsafe.")
@@ -173,6 +176,8 @@ class Workspace:
             raise IntegrityError("Case metadata must not be a symbolic link.")
         if not path.is_file():
             raise NotFoundError(f"Case not found: {case_id}")
+        if path.stat().st_size > MAX_METADATA_BYTES:
+            raise IntegrityError("Case metadata exceeds the 10 MiB limit.")
         try:
             data = json.loads(
                 path.read_text(encoding="utf-8"),
@@ -220,6 +225,8 @@ class Workspace:
     ) -> dict:
         data = self.load(case_id)
         normalized = canonical_url(url)
+        if len(data["sources"]) >= MAX_RECORDS:
+            raise ValidationError(f"A case may contain at most {MAX_RECORDS} sources.")
         if any(s.get("canonical_url") == normalized for s in data["sources"]):
             raise ValidationError("Canonical URL already exists in this case.")
         if not isinstance(publisher, str) or not publisher.strip() or not isinstance(
@@ -265,6 +272,8 @@ class Workspace:
         if len(payload) > MAX_FILE_BYTES:
             raise ValidationError(f"Evidence exceeds {MAX_FILE_BYTES} bytes.")
         checksum = digest(payload)
+        if len(data["sources"]) >= MAX_RECORDS:
+            raise ValidationError(f"A case may contain at most {MAX_RECORDS} sources.")
         if any(s.get("content_sha256") == checksum for s in data["sources"]):
             raise ValidationError("Identical evidence content already exists in this case.")
         filename = source_path.name.replace("/", "_").replace(chr(92), "_")[:120] or "evidence.bin"
@@ -274,8 +283,14 @@ class Workspace:
         if case not in target.parents:
             raise ValidationError("Evidence destination escaped the case directory.")
         target.parent.mkdir(parents=True, exist_ok=True)
-        with target.open("xb") as handle:
-            handle.write(payload)
+        try:
+            with target.open("xb") as handle:
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+        except Exception:
+            target.unlink(missing_ok=True)
+            raise
         source = {
             "source_id": "src-" + uuid4().hex[:12],
             "type": "local_file",
@@ -308,6 +323,8 @@ class Workspace:
     ) -> dict:
         data = self.load(case_id)
         validate_claim(text, kind, confidence, rationale)
+        if len(data["claims"]) >= MAX_RECORDS:
+            raise ValidationError(f"A case may contain at most {MAX_RECORDS} claims.")
         known = {s["source_id"] for s in data["sources"]}
         if (
             not isinstance(source_ids, list)
