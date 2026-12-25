@@ -1,8 +1,8 @@
 """Validation and canonicalization helpers. This module never accesses the network."""
 
+import re
 from datetime import datetime, timezone
 from hashlib import sha256
-import re
 from urllib.parse import urlsplit, urlunsplit
 
 from .errors import ValidationError
@@ -32,7 +32,8 @@ def validate_timestamp(value: str) -> str:
 
 def canonical_url(value: str) -> str:
     parts = urlsplit(value.strip())
-    if parts.scheme.lower() not in {"http", "https"} or not parts.hostname:
+    scheme = parts.scheme.lower()
+    if scheme not in {"http", "https"} or not parts.hostname:
         raise ValidationError("Only absolute HTTP(S) URLs are accepted.")
     if parts.username or parts.password:
         raise ValidationError("URLs containing embedded credentials are not accepted.")
@@ -43,9 +44,10 @@ def canonical_url(value: str) -> str:
         raise ValidationError("Invalid URL host or port.") from exc
     if ":" in host and not host.startswith("["):
         host = f"[{host}]"
-    if port and not ((parts.scheme.lower() == "http" and port == 80) or (parts.scheme.lower() == "https" and port == 443)):
+    default_port = (scheme == "http" and port == 80) or (scheme == "https" and port == 443)
+    if port and not default_port:
         host += f":{port}"
-    return urlunsplit((parts.scheme.lower(), host, parts.path or "/", parts.query, ""))
+    return urlunsplit((scheme, host, parts.path or "/", parts.query, ""))
 
 
 def digest(data: bytes) -> str:
