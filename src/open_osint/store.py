@@ -85,8 +85,12 @@ class Workspace:
             if not isinstance(source_id, str) or not source_id or source_id in source_ids:
                 raise IntegrityError("Source identifiers must be present and unique.")
             source_ids.add(source_id)
-            if not isinstance(source.get("publisher"), str) or not isinstance(
-                source.get("retrieved_at"), str
+            if (
+                not isinstance(source.get("publisher"), str)
+                or not source["publisher"].strip()
+                or not isinstance(source.get("retrieval_method"), str)
+                or not source["retrieval_method"].strip()
+                or not isinstance(source.get("retrieved_at"), str)
             ):
                 raise IntegrityError("Source provenance fields are malformed.")
             try:
@@ -96,8 +100,10 @@ class Workspace:
             if source.get("type") not in {"url", "local_file"}:
                 raise IntegrityError("Unsupported source type.")
             if source["type"] == "url":
-                if not isinstance(source.get("url"), str) or not isinstance(
-                    source.get("canonical_url"), str
+                if (
+                    source.get("status") != "registered_not_fetched"
+                    or not isinstance(source.get("url"), str)
+                    or not isinstance(source.get("canonical_url"), str)
                 ):
                     raise IntegrityError("URL source fields are malformed.")
                 try:
@@ -107,7 +113,10 @@ class Workspace:
                     raise IntegrityError("URL source is invalid.") from exc
             else:
                 if (
-                    not isinstance(source.get("content_sha256"), str)
+                    source.get("status") != "captured"
+                    or not isinstance(source.get("filename"), str)
+                    or not source["filename"]
+                    or not isinstance(source.get("content_sha256"), str)
                     or len(source["content_sha256"]) != 64
                     or not isinstance(source.get("evidence_path"), str)
                     or not isinstance(source.get("size_bytes"), int)
@@ -318,8 +327,12 @@ class Workspace:
                     {"source_id": source["source_id"], "status": "not_locally_verifiable"}
                 )
                 continue
-            target = (case / relative).resolve()
-            if case not in target.parents or target.is_symlink() or not target.is_file():
+            candidate = case / relative
+            if candidate.is_symlink():
+                results.append({"source_id": source["source_id"], "status": "missing_or_unsafe_path"})
+                continue
+            target = candidate.resolve()
+            if case not in target.parents or not target.is_file():
                 status = "missing_or_unsafe_path"
             elif target.stat().st_size > MAX_FILE_BYTES:
                 status = "oversized_evidence"
