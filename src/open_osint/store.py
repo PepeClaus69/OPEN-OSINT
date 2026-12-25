@@ -68,15 +68,24 @@ class Workspace:
         path.mkdir(parents=True)
         (path / "evidence").mkdir()
         record = {
-            "schema_version": 1, "case_id": case_id, "title": title.strip(),
-            "created_at": utc_now(), "sources": [], "claims": []
+            "schema_version": 1,
+            "case_id": case_id,
+            "title": title.strip(),
+            "created_at": utc_now(),
+            "sources": [],
+            "claims": [],
         }
         self.save(case_id, record)
         return record
 
     def add_url(
-        self, case_id: str, url: str, publisher: str, retrieved_at: str,
-        method: str, published_at: str | None = None
+        self,
+        case_id: str,
+        url: str,
+        publisher: str,
+        retrieved_at: str,
+        method: str,
+        published_at: str | None = None,
     ) -> dict:
         data = self.load(case_id)
         normalized = canonical_url(url)
@@ -85,20 +94,29 @@ class Workspace:
         if not publisher.strip() or not method.strip():
             raise ValidationError("Publisher and retrieval method are required.")
         source = {
-            "source_id": "src-" + uuid4().hex[:12], "type": "url",
-            "url": url.strip(), "canonical_url": normalized, "publisher": publisher.strip(),
+            "source_id": "src-" + uuid4().hex[:12],
+            "type": "url",
+            "url": url.strip(),
+            "canonical_url": normalized,
+            "publisher": publisher.strip(),
             "retrieved_at": validate_timestamp(retrieved_at),
             "published_at": validate_timestamp(published_at) if published_at else None,
-            "retrieval_method": method.strip(), "status": "registered_not_fetched",
-            "content_sha256": None, "evidence_path": None
+            "retrieval_method": method.strip(),
+            "status": "registered_not_fetched",
+            "content_sha256": None,
+            "evidence_path": None,
         }
         data["sources"].append(source)
         self.save(case_id, data)
         return source
 
     def add_file(
-        self, case_id: str, file_path: Path, publisher: str,
-        retrieved_at: str, method: str
+        self,
+        case_id: str,
+        file_path: Path,
+        publisher: str,
+        retrieved_at: str,
+        method: str,
     ) -> dict:
         data = self.load(case_id)
         source_path = file_path.expanduser().resolve(strict=True)
@@ -123,11 +141,17 @@ class Workspace:
         with target.open("xb") as handle:
             handle.write(payload)
         source = {
-            "source_id": "src-" + uuid4().hex[:12], "type": "local_file",
-            "filename": filename, "publisher": publisher.strip(),
-            "retrieved_at": validate_timestamp(retrieved_at), "published_at": None,
-            "retrieval_method": method.strip(), "status": "captured",
-            "content_sha256": checksum, "size_bytes": len(payload), "evidence_path": relative
+            "source_id": "src-" + uuid4().hex[:12],
+            "type": "local_file",
+            "filename": filename,
+            "publisher": publisher.strip(),
+            "retrieved_at": validate_timestamp(retrieved_at),
+            "published_at": None,
+            "retrieval_method": method.strip(),
+            "status": "captured",
+            "content_sha256": checksum,
+            "size_bytes": len(payload),
+            "evidence_path": relative,
         }
         data["sources"].append(source)
         try:
@@ -138,10 +162,16 @@ class Workspace:
         return source
 
     def add_claim(
-        self, case_id: str, text: str, kind: str, source_ids: list[str],
-        confidence: str, rationale: str
+        self,
+        case_id: str,
+        text: str,
+        kind: str,
+        source_ids: list[str],
+        confidence: str,
+        rationale: str,
     ) -> dict:
         from .core import validate_claim
+
         data = self.load(case_id)
         validate_claim(text, kind, confidence, rationale)
         known = {s["source_id"] for s in data["sources"]}
@@ -152,9 +182,13 @@ class Workspace:
         ):
             raise ValidationError("Claim must reference unique source IDs from this case.")
         claim = {
-            "claim_id": "clm-" + uuid4().hex[:12], "text": text.strip(),
-            "kind": kind, "source_ids": source_ids, "confidence": confidence,
-            "confidence_rationale": rationale.strip(), "created_at": utc_now()
+            "claim_id": "clm-" + uuid4().hex[:12],
+            "text": text.strip(),
+            "kind": kind,
+            "source_ids": source_ids,
+            "confidence": confidence,
+            "confidence_rationale": rationale.strip(),
+            "created_at": utc_now(),
         }
         data["claims"].append(claim)
         self.save(case_id, data)
@@ -167,9 +201,9 @@ class Workspace:
         for source in data["sources"]:
             relative = source.get("evidence_path")
             if not relative:
-                results.append({
-                    "source_id": source["source_id"], "status": "not_locally_verifiable"
-                })
+                results.append(
+                    {"source_id": source["source_id"], "status": "not_locally_verifiable"}
+                )
                 continue
             target = (case / relative).resolve()
             if case not in target.parents or not target.is_file():
@@ -182,6 +216,9 @@ class Workspace:
 
     def export(self, case_id: str) -> dict:
         return {
-            "format": "open-osint-case", "export_version": 1, "exported_at": utc_now(),
-            "case": self.load(case_id), "integrity": self.verify(case_id)
+            "format": "open-osint-case",
+            "export_version": 1,
+            "exported_at": utc_now(),
+            "case": self.load(case_id),
+            "integrity": self.verify(case_id),
         }
