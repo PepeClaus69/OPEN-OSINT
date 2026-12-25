@@ -1,4 +1,5 @@
 import json
+import os
 
 import pytest
 
@@ -75,6 +76,7 @@ def test_oversized_evidence_is_rejected(tmp_path):
         workspace.add_file("demo", evidence, "Publisher", "2026-12-24T12:00:00Z", "manual")
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Symlink creation requires elevated Windows privileges")
 def test_symlink_case_directory_is_rejected(tmp_path):
     workspace = Workspace(tmp_path / "workspace")
     workspace.root.mkdir()
