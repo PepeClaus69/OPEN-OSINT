@@ -1,7 +1,7 @@
 import argparse
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 from . import __version__
 from .core import utc_now
@@ -11,7 +11,9 @@ from .store import Workspace
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(prog="open-osint", description="Local-first source and claim workspace.")
+    parser = argparse.ArgumentParser(
+        prog="open-osint", description="Local-first source and claim workspace."
+    )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("--workspace", type=Path, default=Path("./.open-osint"))
     commands = parser.add_subparsers(dest="command", required=True)
@@ -34,7 +36,11 @@ def build_parser():
     claim = commands.add_parser("add-claim")
     claim.add_argument("case_id")
     claim.add_argument("--text", required=True)
-    claim.add_argument("--kind", choices=["fact", "inference", "allegation", "unverified_lead"], required=True)
+    claim.add_argument(
+        "--kind",
+        choices=["fact", "inference", "allegation", "unverified_lead"],
+        required=True,
+    )
     claim.add_argument("--source", action="append", required=True, dest="sources")
     claim.add_argument("--confidence", choices=["low", "medium", "high"], required=True)
     claim.add_argument("--rationale", required=True)
@@ -55,27 +61,39 @@ def main(argv=None):
         if args.command == "new-case":
             result = workspace.new_case(args.id, args.title)
         elif args.command == "add-url":
-            result = workspace.add_url(args.case_id, args.url, args.publisher,
-                                       args.retrieved_at, args.method, args.published_at)
+            result = workspace.add_url(
+                args.case_id, args.url, args.publisher,
+                args.retrieved_at, args.method, args.published_at
+            )
         elif args.command == "add-file":
-            result = workspace.add_file(args.case_id, args.path, args.publisher,
-                                        args.retrieved_at, args.method)
+            result = workspace.add_file(
+                args.case_id, args.path, args.publisher, args.retrieved_at, args.method
+            )
         elif args.command == "add-claim":
-            result = workspace.add_claim(args.case_id, args.text, args.kind, args.sources,
-                                         args.confidence, args.rationale)
+            result = workspace.add_claim(
+                args.case_id, args.text, args.kind, args.sources,
+                args.confidence, args.rationale
+            )
         elif args.command == "report":
             print(markdown_report(workspace.export(args.case_id)))
             return 0
         elif args.command == "export":
             args.out.parent.mkdir(parents=True, exist_ok=True)
-            args.out.write_text(json.dumps(workspace.export(args.case_id), indent=2, ensure_ascii=False) + "\n",
-                                encoding="utf-8")
+            payload = json.dumps(
+                workspace.export(args.case_id), indent=2, ensure_ascii=False
+            ) + "\n"
+            args.out.write_text(payload, encoding="utf-8")
             print(args.out)
             return 0
         elif args.command == "verify":
             results = workspace.verify(args.case_id)
             print(json.dumps(results, indent=2))
-            return int(any(item["status"] not in {"ok", "not_locally_verifiable"} for item in results))
+            return int(
+                any(
+                    item["status"] not in {"ok", "not_locally_verifiable"}
+                    for item in results
+                )
+            )
         else:
             return 2
         print(json.dumps(result, indent=2, ensure_ascii=False))
