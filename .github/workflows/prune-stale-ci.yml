@@ -1,0 +1,29 @@
+name: Prune stale CI runs
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cancel superseded queued and running CI runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for status in queued in_progress; do
+            gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --status "$status" --limit 100 --json databaseId,headSha \
+              | jq -r --arg current "$GITHUB_SHA" '.[] | select(.headSha != $current) | .databaseId' \
+              | while IFS= read -r run_id; do
+                  if [ -n "$run_id" ]; then
+                    gh run cancel "$run_id" --repo "$GITHUB_REPOSITORY" || true
+                  fi
+                done
+          done
