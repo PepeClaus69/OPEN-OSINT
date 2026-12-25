@@ -5,7 +5,7 @@ from pathlib import Path
 
 from . import __version__
 from .core import utc_now
-from .errors import OpenOsintError
+from .errors import OpenOsintError, ValidationError
 from .report import markdown_report
 from .store import Workspace, atomic_text
 
@@ -81,10 +81,13 @@ def main(argv=None):
             print(markdown_report(workspace.export(args.case_id)))
             return 0
         elif args.command == "export":
+            destination = args.out.expanduser().resolve()
+            if destination == workspace.root or workspace.root in destination.parents:
+                raise ValidationError("Export destination must be outside the workspace directory.")
             payload = (
                 json.dumps(workspace.export(args.case_id), indent=2, ensure_ascii=False) + "\n"
             )
-            atomic_text(args.out, payload)
+            atomic_text(destination, payload)
             print(args.out)
             return 0
         elif args.command == "verify":
