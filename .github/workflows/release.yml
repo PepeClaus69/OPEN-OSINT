@@ -34,7 +34,7 @@ jobs:
       - name: Build source and wheel
         run: python -m build
       - name: Generate SHA-256 checksums
-        run: sha256sum dist/* > dist/SHA256SUMS
+        run: cd dist && sha256sum * > SHA256SUMS
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
