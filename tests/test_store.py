@@ -93,7 +93,7 @@ def test_tampered_evidence_path_traversal_is_rejected(tmp_path):
     workspace.new_case("demo", "Demo")
     evidence = tmp_path / "report.txt"
     evidence.write_text("Fixture content.", encoding="utf-8")
-    source = workspace.add_file(
+    workspace.add_file(
         "demo", evidence, "Publisher", "2026-12-24T12:00:00Z", "manual"
     )
     path = workspace.case_path("demo") / "case.json"
