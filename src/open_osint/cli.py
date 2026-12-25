@@ -7,7 +7,7 @@ from . import __version__
 from .core import utc_now
 from .errors import OpenOsintError
 from .report import markdown_report
-from .store import Workspace
+from .store import Workspace, atomic_text
 
 
 def build_parser():
@@ -81,11 +81,10 @@ def main(argv=None):
             print(markdown_report(workspace.export(args.case_id)))
             return 0
         elif args.command == "export":
-            args.out.parent.mkdir(parents=True, exist_ok=True)
             payload = (
                 json.dumps(workspace.export(args.case_id), indent=2, ensure_ascii=False) + "\n"
             )
-            args.out.write_text(payload, encoding="utf-8")
+            atomic_text(args.out, payload)
             print(args.out)
             return 0
         elif args.command == "verify":
