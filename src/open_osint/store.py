@@ -25,7 +25,10 @@ def _reject_duplicate_keys(pairs):
 
 
 def atomic_json(path: Path, data: dict) -> None:
-    atomic_text(path, json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+    payload = json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    if len(payload.encode("utf-8")) > MAX_METADATA_BYTES:
+        raise ValidationError("Case metadata would exceed the 10 MiB limit.")
+    atomic_text(path, payload)
 
 
 def atomic_text(path: Path, content: str) -> None:
@@ -189,6 +192,7 @@ class Workspace:
 
     def save(self, case_id: str, data: dict) -> None:
         self._validated_case_dir(case_id)
+        self._validate_record(data, case_id)
         atomic_json(self.case_path(case_id) / "case.json", data)
 
     def new_case(self, case_id: str, title: str) -> dict:

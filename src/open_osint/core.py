@@ -61,9 +61,14 @@ def digest(data: bytes) -> str:
 def validate_claim(text: str, kind: str, confidence: str, rationale: str) -> None:
     if not isinstance(text, str) or not text.strip() or len(text) > 10000:
         raise ValidationError("Claim text must contain 1-10,000 characters.")
-    if kind not in {"fact", "inference", "allegation", "unverified_lead"}:
+    if not isinstance(kind, str) or kind not in {
+        "fact",
+        "inference",
+        "allegation",
+        "unverified_lead",
+    }:
         raise ValidationError("Unsupported claim classification.")
-    if confidence not in {"low", "medium", "high"}:
+    if not isinstance(confidence, str) or confidence not in {"low", "medium", "high"}:
         raise ValidationError("Confidence must be low, medium, or high.")
     if not isinstance(rationale, str) or not rationale.strip() or len(rationale) > 5000:
         raise ValidationError("A 1-5,000 character confidence rationale is required.")
