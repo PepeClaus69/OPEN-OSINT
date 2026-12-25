@@ -112,6 +112,8 @@ class Workspace:
                 try:
                     if canonical_url(source["url"]) != source["canonical_url"]:
                         raise IntegrityError("URL canonical form does not match its source URL.")
+                    if source.get("published_at") is not None:
+                        validate_timestamp(source["published_at"])
                 except ValidationError as exc:
                     raise IntegrityError("URL source is invalid.") from exc
             else:
