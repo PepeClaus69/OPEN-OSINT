@@ -117,12 +117,20 @@ class Workspace:
                     or not isinstance(source.get("filename"), str)
                     or not source["filename"]
                     or not isinstance(source.get("content_sha256"), str)
-                    or len(source["content_sha256"]) != 64
+                    or not re.fullmatch(r"[0-9a-f]{64}", source["content_sha256"])
                     or not isinstance(source.get("evidence_path"), str)
                     or not isinstance(source.get("size_bytes"), int)
+                    or isinstance(source.get("size_bytes"), bool)
                     or source["size_bytes"] < 0
                 ):
                     raise IntegrityError("Local evidence metadata is malformed.")
+                evidence_path = PurePosixPath(source["evidence_path"])
+                if (
+                    evidence_path.is_absolute()
+                    or ".." in evidence_path.parts
+                    or evidence_path.parts[:1] != ("evidence",)
+                ):
+                    raise IntegrityError("Local evidence path is unsafe.")
 
         claim_ids = set()
         for claim in data["claims"]:
@@ -329,7 +337,9 @@ class Workspace:
                 continue
             candidate = case / relative
             if candidate.is_symlink():
-                results.append({"source_id": source["source_id"], "status": "missing_or_unsafe_path"})
+                results.append(
+                    {"source_id": source["source_id"], "status": "missing_or_unsafe_path"}
+                )
                 continue
             target = candidate.resolve()
             if case not in target.parents or not target.is_file():
