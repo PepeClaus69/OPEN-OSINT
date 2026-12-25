@@ -269,9 +269,12 @@ class Workspace:
         source_path = file_path.expanduser().resolve(strict=True)
         if not source_path.is_file():
             raise ValidationError("Evidence path must be a regular file.")
-        if not isinstance(publisher, str) or not publisher.strip() or not isinstance(
-            method, str
-        ) or not method.strip():
+        if (
+            not isinstance(publisher, str)
+            or not publisher.strip()
+            or not isinstance(method, str)
+            or not method.strip()
+        ):
             raise ValidationError("Publisher and retrieval method are required.")
         retrieved_timestamp = validate_timestamp(retrieved_at)
         with source_path.open("rb") as handle:
