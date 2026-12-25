@@ -23,7 +23,6 @@ def test_cli_smoke(tmp_path, capsys):
     assert "registered_not_fetched" in capsys.readouterr().out
 
 
-
 def test_export_cannot_overwrite_workspace(tmp_path, capsys):
     workspace_path = tmp_path / "workspace"
     assert (
