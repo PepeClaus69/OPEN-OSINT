@@ -26,17 +26,20 @@ def test_cli_smoke(tmp_path, capsys):
 
 def test_export_cannot_overwrite_workspace(tmp_path, capsys):
     workspace_path = tmp_path / "workspace"
-    assert main(
-        [
-            "--workspace",
-            str(workspace_path),
-            "new-case",
-            "--id",
-            "export-guard",
-            "--title",
-            "Export guard",
-        ]
-    ) == 0
+    assert (
+        main(
+            [
+                "--workspace",
+                str(workspace_path),
+                "new-case",
+                "--id",
+                "export-guard",
+                "--title",
+                "Export guard",
+            ]
+        )
+        == 0
+    )
     capsys.readouterr()
     assert (
         main(

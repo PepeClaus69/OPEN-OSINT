@@ -233,9 +233,12 @@ class Workspace:
             raise ValidationError(f"A case may contain at most {MAX_RECORDS} sources.")
         if any(s.get("canonical_url") == normalized for s in data["sources"]):
             raise ValidationError("Canonical URL already exists in this case.")
-        if not isinstance(publisher, str) or not publisher.strip() or not isinstance(
-            method, str
-        ) or not method.strip():
+        if (
+            not isinstance(publisher, str)
+            or not publisher.strip()
+            or not isinstance(method, str)
+            or not method.strip()
+        ):
             raise ValidationError("Publisher and retrieval method are required.")
         source = {
             "source_id": "src-" + uuid4().hex[:12],

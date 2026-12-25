@@ -53,8 +53,7 @@ def markdown_report(bundle: dict) -> str:
         ]
     lines += ["## Evidence integrity", ""]
     lines += [
-        f"- {_escape(item['source_id'])}: {_escape(item['status'])}"
-        for item in bundle["integrity"]
+        f"- {_escape(item['source_id'])}: {_escape(item['status'])}" for item in bundle["integrity"]
     ]
     lines += [
         "",
