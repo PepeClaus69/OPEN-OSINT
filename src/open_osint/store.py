@@ -6,19 +6,31 @@ import tempfile
 from pathlib import Path
 from uuid import uuid4
 
-from .core import canonical_url, digest, utc_now, validate_id, validate_timestamp
+from .core import canonical_url, digest, utc_now, validate_claim, validate_id, validate_timestamp
 from .errors import IntegrityError, NotFoundError, ValidationError
 
 MAX_FILE_BYTES = 25 * 1024 * 1024
 
 
+def _reject_duplicate_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise IntegrityError(f"Duplicate metadata key: {key}")
+        result[key] = value
+    return result
+
+
 def atomic_json(path: Path, data: dict) -> None:
+    atomic_text(path, json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+
+
+def atomic_text(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temp = tempfile.mkstemp(prefix=".tmp-", dir=path.parent)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(data, handle, ensure_ascii=False, indent=2, sort_keys=True)
-            handle.write("\n")
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(content)
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temp, path)
@@ -37,35 +49,123 @@ class Workspace:
     def case_path(self, case_id: str) -> Path:
         return self.root / validate_id(case_id)
 
-    def load(self, case_id: str) -> dict:
-        path = self.case_path(case_id) / "case.json"
-        if not path.is_file():
-            raise NotFoundError(f"Case not found: {case_id}")
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            raise IntegrityError("Case metadata is unreadable or invalid JSON.") from exc
+    def _validated_case_dir(self, case_id: str) -> Path:
+        path = self.case_path(case_id)
+        if path.is_symlink():
+            raise IntegrityError("Case directory must not be a symbolic link.")
+        resolved = path.resolve()
+        if self.root not in resolved.parents:
+            raise IntegrityError("Case directory escaped the workspace.")
+        return resolved
+
+    @staticmethod
+    def _validate_record(data: object, case_id: str) -> dict:
         if (
             not isinstance(data, dict)
             or data.get("schema_version") != 1
             or data.get("case_id") != case_id
+            or not isinstance(data.get("title"), str)
+            or not data["title"].strip()
+            or not isinstance(data.get("created_at"), str)
+            or not isinstance(data.get("sources"), list)
+            or not isinstance(data.get("claims"), list)
         ):
             raise IntegrityError("Case metadata schema or identifier is invalid.")
-        if not isinstance(data.get("sources"), list) or not isinstance(data.get("claims"), list):
-            raise IntegrityError("Case source or claim collection is malformed.")
+        try:
+            validate_timestamp(data["created_at"])
+        except ValidationError as exc:
+            raise IntegrityError("Case creation timestamp is invalid.") from exc
+
+        source_ids = set()
+        for source in data["sources"]:
+            if not isinstance(source, dict):
+                raise IntegrityError("Case contains a malformed source record.")
+            source_id = source.get("source_id")
+            if not isinstance(source_id, str) or not source_id or source_id in source_ids:
+                raise IntegrityError("Source identifiers must be present and unique.")
+            source_ids.add(source_id)
+            if not isinstance(source.get("publisher"), str) or not isinstance(
+                source.get("retrieved_at"), str
+            ):
+                raise IntegrityError("Source provenance fields are malformed.")
+            try:
+                validate_timestamp(source["retrieved_at"])
+            except ValidationError as exc:
+                raise IntegrityError("Source retrieval timestamp is invalid.") from exc
+            if source.get("type") not in {"url", "local_file"}:
+                raise IntegrityError("Unsupported source type.")
+            if source["type"] == "url":
+                if not isinstance(source.get("url"), str) or not isinstance(
+                    source.get("canonical_url"), str
+                ):
+                    raise IntegrityError("URL source fields are malformed.")
+                try:
+                    if canonical_url(source["url"]) != source["canonical_url"]:
+                        raise IntegrityError("URL canonical form does not match its source URL.")
+                except ValidationError as exc:
+                    raise IntegrityError("URL source is invalid.") from exc
+            else:
+                if (
+                    not isinstance(source.get("content_sha256"), str)
+                    or len(source["content_sha256"]) != 64
+                    or not isinstance(source.get("evidence_path"), str)
+                    or not isinstance(source.get("size_bytes"), int)
+                    or source["size_bytes"] < 0
+                ):
+                    raise IntegrityError("Local evidence metadata is malformed.")
+
+        claim_ids = set()
+        for claim in data["claims"]:
+            if not isinstance(claim, dict):
+                raise IntegrityError("Case contains a malformed claim record.")
+            claim_id = claim.get("claim_id")
+            if not isinstance(claim_id, str) or not claim_id or claim_id in claim_ids:
+                raise IntegrityError("Claim identifiers must be present and unique.")
+            claim_ids.add(claim_id)
+            try:
+                validate_claim(
+                    claim.get("text"),
+                    claim.get("kind"),
+                    claim.get("confidence"),
+                    claim.get("confidence_rationale"),
+                )
+                validate_timestamp(claim.get("created_at"))
+            except (ValidationError, TypeError) as exc:
+                raise IntegrityError("Claim fields or timestamp are invalid.") from exc
+            refs = claim.get("source_ids")
+            if (
+                not isinstance(refs, list)
+                or not refs
+                or len(set(refs)) != len(refs)
+                or not set(refs) <= source_ids
+            ):
+                raise IntegrityError("Claim references unknown or duplicate sources.")
         return data
 
+    def load(self, case_id: str) -> dict:
+        case_dir = self._validated_case_dir(case_id)
+        path = case_dir / "case.json"
+        if not path.is_file():
+            raise NotFoundError(f"Case not found: {case_id}")
+        try:
+            data = json.loads(
+                path.read_text(encoding="utf-8"),
+                object_pairs_hook=_reject_duplicate_keys,
+            )
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise IntegrityError("Case metadata is unreadable or invalid JSON.") from exc
+        return self._validate_record(data, case_id)
+
     def save(self, case_id: str, data: dict) -> None:
+        self._validated_case_dir(case_id)
         atomic_json(self.case_path(case_id) / "case.json", data)
 
     def new_case(self, case_id: str, title: str) -> dict:
         validate_id(case_id)
-        if not title.strip() or len(title) > 200:
+        if not isinstance(title, str) or not title.strip() or len(title) > 200:
             raise ValidationError("Case title must contain 1-200 characters.")
         path = self.case_path(case_id)
-        if path.exists():
-            raise ValidationError("Case already exists.")
-        path.mkdir(parents=True)
+        path.mkdir(parents=True, exist_ok=False)
         (path / "evidence").mkdir()
         record = {
             "schema_version": 1,
@@ -75,7 +175,12 @@ class Workspace:
             "sources": [],
             "claims": [],
         }
-        self.save(case_id, record)
+        try:
+            self.save(case_id, record)
+        except Exception:
+            (path / "evidence").rmdir()
+            path.rmdir()
+            raise
         return record
 
     def add_url(
@@ -91,7 +196,9 @@ class Workspace:
         normalized = canonical_url(url)
         if any(s.get("canonical_url") == normalized for s in data["sources"]):
             raise ValidationError("Canonical URL already exists in this case.")
-        if not publisher.strip() or not method.strip():
+        if not isinstance(publisher, str) or not publisher.strip() or not isinstance(
+            method, str
+        ) or not method.strip():
             raise ValidationError("Publisher and retrieval method are required.")
         source = {
             "source_id": "src-" + uuid4().hex[:12],
@@ -122,7 +229,9 @@ class Workspace:
         source_path = file_path.expanduser().resolve(strict=True)
         if not source_path.is_file():
             raise ValidationError("Evidence path must be a regular file.")
-        if not publisher.strip() or not method.strip():
+        if not isinstance(publisher, str) or not publisher.strip() or not isinstance(
+            method, str
+        ) or not method.strip():
             raise ValidationError("Publisher and retrieval method are required.")
         with source_path.open("rb") as handle:
             payload = handle.read(MAX_FILE_BYTES + 1)
@@ -133,7 +242,7 @@ class Workspace:
             raise ValidationError("Identical evidence content already exists in this case.")
         filename = source_path.name.replace("/", "_").replace(chr(92), "_")[:120] or "evidence.bin"
         relative = f"evidence/{checksum[:16]}-{filename}"
-        case = self.case_path(case_id).resolve()
+        case = self._validated_case_dir(case_id)
         target = (case / relative).resolve()
         if case not in target.parents:
             raise ValidationError("Evidence destination escaped the case directory.")
@@ -170,13 +279,13 @@ class Workspace:
         confidence: str,
         rationale: str,
     ) -> dict:
-        from .core import validate_claim
-
         data = self.load(case_id)
         validate_claim(text, kind, confidence, rationale)
         known = {s["source_id"] for s in data["sources"]}
         if (
-            not source_ids
+            not isinstance(source_ids, list)
+            or not source_ids
+            or any(not isinstance(item, str) for item in source_ids)
             or len(set(source_ids)) != len(source_ids)
             or not set(source_ids) <= known
         ):
@@ -195,7 +304,7 @@ class Workspace:
         return claim
 
     def verify(self, case_id: str) -> list[dict]:
-        case = self.case_path(case_id).resolve()
+        case = self._validated_case_dir(case_id)
         data = self.load(case_id)
         results = []
         for source in data["sources"]:
@@ -208,9 +317,17 @@ class Workspace:
             target = (case / relative).resolve()
             if case not in target.parents or not target.is_file():
                 status = "missing_or_unsafe_path"
+            elif target.stat().st_size > MAX_FILE_BYTES:
+                status = "oversized_evidence"
             else:
-                matches = digest(target.read_bytes()) == source.get("content_sha256")
-                status = "ok" if matches else "hash_mismatch"
+                with target.open("rb") as handle:
+                    payload = handle.read(MAX_FILE_BYTES + 1)
+                if len(payload) > MAX_FILE_BYTES:
+                    status = "oversized_evidence"
+                else:
+                    status = (
+                        "ok" if digest(payload) == source.get("content_sha256") else "hash_mismatch"
+                    )
             results.append({"source_id": source["source_id"], "status": status})
         return results
 
