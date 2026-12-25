@@ -1,7 +1,9 @@
+import json
+
 import pytest
 
-from open_osint.errors import ValidationError
-from open_osint.store import Workspace
+from open_osint.errors import IntegrityError, ValidationError
+from open_osint.store import MAX_FILE_BYTES, Workspace
 
 
 def test_case_lifecycle_and_integrity(tmp_path):
@@ -41,3 +43,44 @@ def test_claim_requires_registered_source(tmp_path):
     workspace.new_case("demo", "Demo")
     with pytest.raises(ValidationError):
         workspace.add_claim("demo", "Claim text", "fact", ["unknown"], "low", "Rationale.")
+
+
+def test_tampered_nested_metadata_is_rejected(tmp_path):
+    workspace = Workspace(tmp_path)
+    workspace.new_case("demo", "Demo")
+    path = workspace.case_path("demo") / "case.json"
+    data = json.loads(path.read_text())
+    data["claims"].append({"claim_id": "clm-bad"})
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(IntegrityError):
+        workspace.load("demo")
+
+
+def test_duplicate_json_keys_are_rejected(tmp_path):
+    workspace = Workspace(tmp_path)
+    workspace.new_case("demo", "Demo")
+    path = workspace.case_path("demo") / "case.json"
+    path.write_text('{"schema_version":1,"schema_version":1}', encoding="utf-8")
+    with pytest.raises(IntegrityError):
+        workspace.load("demo")
+
+
+def test_oversized_evidence_is_rejected(tmp_path):
+    workspace = Workspace(tmp_path)
+    workspace.new_case("demo", "Demo")
+    evidence = tmp_path / "large.bin"
+    with evidence.open("wb") as handle:
+        handle.truncate(MAX_FILE_BYTES + 1)
+    with pytest.raises(ValidationError):
+        workspace.add_file("demo", evidence, "Publisher", "2026-12-24T12:00:00Z", "manual")
+
+
+def test_symlink_case_directory_is_rejected(tmp_path):
+    workspace = Workspace(tmp_path / "workspace")
+    workspace.root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "case.json").write_text("{}", encoding="utf-8")
+    workspace.case_path("link").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(IntegrityError):
+        workspace.load("link")
