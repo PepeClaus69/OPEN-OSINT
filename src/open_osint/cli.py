@@ -62,8 +62,12 @@ def main(argv=None):
             result = workspace.new_case(args.id, args.title)
         elif args.command == "add-url":
             result = workspace.add_url(
-                args.case_id, args.url, args.publisher,
-                args.retrieved_at, args.method, args.published_at
+                args.case_id,
+                args.url,
+                args.publisher,
+                args.retrieved_at,
+                args.method,
+                args.published_at,
             )
         elif args.command == "add-file":
             result = workspace.add_file(
@@ -71,17 +75,16 @@ def main(argv=None):
             )
         elif args.command == "add-claim":
             result = workspace.add_claim(
-                args.case_id, args.text, args.kind, args.sources,
-                args.confidence, args.rationale
+                args.case_id, args.text, args.kind, args.sources, args.confidence, args.rationale
             )
         elif args.command == "report":
             print(markdown_report(workspace.export(args.case_id)))
             return 0
         elif args.command == "export":
             args.out.parent.mkdir(parents=True, exist_ok=True)
-            payload = json.dumps(
-                workspace.export(args.case_id), indent=2, ensure_ascii=False
-            ) + "\n"
+            payload = (
+                json.dumps(workspace.export(args.case_id), indent=2, ensure_ascii=False) + "\n"
+            )
             args.out.write_text(payload, encoding="utf-8")
             print(args.out)
             return 0
@@ -89,10 +92,7 @@ def main(argv=None):
             results = workspace.verify(args.case_id)
             print(json.dumps(results, indent=2))
             return int(
-                any(
-                    item["status"] not in {"ok", "not_locally_verifiable"}
-                    for item in results
-                )
+                any(item["status"] not in {"ok", "not_locally_verifiable"} for item in results)
             )
         else:
             return 2
