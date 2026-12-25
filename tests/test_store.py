@@ -86,3 +86,19 @@ def test_symlink_case_directory_is_rejected(tmp_path):
     workspace.case_path("link").symlink_to(outside, target_is_directory=True)
     with pytest.raises(IntegrityError):
         workspace.load("link")
+
+
+def test_tampered_evidence_path_traversal_is_rejected(tmp_path):
+    workspace = Workspace(tmp_path)
+    workspace.new_case("demo", "Demo")
+    evidence = tmp_path / "report.txt"
+    evidence.write_text("Fixture content.", encoding="utf-8")
+    source = workspace.add_file(
+        "demo", evidence, "Publisher", "2026-12-24T12:00:00Z", "manual"
+    )
+    path = workspace.case_path("demo") / "case.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["sources"][0]["evidence_path"] = "../../outside.txt"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(IntegrityError):
+        workspace.load("demo")
