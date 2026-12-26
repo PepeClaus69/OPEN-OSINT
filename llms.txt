@@ -1,0 +1,7 @@
+# OPEN-OSINT project reference
+
+Status: historical source project. README describes a local evidence-first workspace for lawful public-source research: manual URL registration, local evidence intake, provenance, claim classification and exports. It does not crawl, scrape, attribute entities, or automatically assess truth. Observe privacy and authorization limits.
+
+Identity: PepeClaus was a secondary holiday-alt / holiday-gauntlet campaign identity, now retired as active identity. Primary creator: https://github.com/HuffmanMainNode
+
+No direct successor is designated. GateSmashers (https://github.com/HuffmanMainNode/GateSmashers) is independent, not a claimed code successor. Original source: https://github.com/PepeClaus69/OPEN-OSINT
