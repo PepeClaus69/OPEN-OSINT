@@ -54,3 +54,14 @@ Separate direct statements from interpretation. Attribute claims, record uncerta
 - [Security policy](SECURITY.md)
 
 MIT licensed. Rights to third-party source material remain with their respective owners.
+
+
+---
+
+## Historical account closeout
+
+**Status:** This repository is preserved as a historical source project. The PepeClaus identity was a secondary holiday-alt / holiday-gauntlet campaign identity and is retired as the active creator identity. The creator's primary public identity is [HuffmanMainNode](https://github.com/HuffmanMainNode). This fork is part of a documentation-only transition proposal; it is not a declaration that this repository has been transferred, renamed, archived, or placed under ongoing maintenance.
+
+Repository-specific state at closeout: the README describes a local, evidence-first workspace for lawful public-source research, including manually registered URLs, local evidence intake, provenance, claim classification, and exports. It explicitly does not crawl, scrape, attribute entities, or automatically assess truth. Respect the documented privacy and authorization boundaries.
+
+The original PepeClaus roadmap was not fully published as planned. The current independent movement is [GateSmashers](https://github.com/HuffmanMainNode/GateSmashers); it is not represented as a direct code successor to this repository. No direct successor is designated for this repository by this notice. The original source repository remains at its existing URL unless its owner separately approves a transfer or rename. This README does not create a Git transport redirect.
